@@ -1,0 +1,500 @@
+---
+title: "All About Movies"
+author: "Charles Downing"
+output: html_document
+---
+
+# Section 1: Libraries
+
+``` {r}
+library(tidyverse)
+```
+
+# Section 2: Summary
+
+This project looks at a data-set of almost 4,000 movies, ranging from older classics to recent releases. The data-set includes information like each movie’s title, director, run time, lead actor, genre, budget, box office revenue, release year, and IMDb score. Before any analysis was done, several cleaning steps were needed. Foreign or unusable characters were fixed, and several movie running times were corrected. Summary statistics below show a huge variety across the movies. For example, budgets go from just a few thousand dollars all the way up to nearly $400 million, and box office numbers reach as high as 3 billion. Later on in the project, correlations are explored between several factors that go into making a movie, with the goal of determining what makes a movie successful. 
+
+```{r}
+MovieData <- read.csv("movies_data.csv")
+
+NewMovieData <- MovieData %>%
+  select(    
+    Movie,
+    Director,
+    Running.time,
+    Actor.1,
+    Genre,
+    Budget,
+    Box.Office,
+    Release.year,
+    IMDb.score
+  )
+
+summary(NewMovieData)
+```
+
+This data-set has a high variety of movies from different ages of film-making with varying budgets. Looking at the release year, it's interesting that the median is higher than the mean. This could be because of a large skew in later years due to film-making becoming more accessible.
+
+
+# Section 3: Purpose
+
+
+The purpose of this project is to explore the data-set and use it to develop an understanding of the film-making industry as a whole. Trends or patterns across different types of movies are analyzed using various variables. Specifically, the project identifies the distributions of numerical variables, examines whether the industry favors specific genres, tracks genre changes across the years, and identifies which movies are outliers in terms of budget or revenue.
+
+
+# Section 4: Data
+
+
+``` {r}
+# Create a data frame for the dictionary
+
+Variables <- c("Movie", "Director", "Running Time", "Lead Actor", "Genre", "Budget", "Box Office", "Release Year", "IMDb Score")
+Data_Type <- c("Categorical", "Categorical", "Numerical", "Categorical", "Categorical", "Numerical", "Numerical", "Numerical", "Numerical")
+Units <- c("NA", "NA", "Minutes", "NA", "NA", "Dollars $", "Dollars $", "Year", "Score out of 10")
+Representing <- c("Name of the Movie", "Director of the movie", "How long the movie is", "Who is the lead actor in the movie", "Genre of the movie", "How much money the movie cost to make", "How much the movie earned in revenue in theaters", "What year the movie released in", "Scores from the public taken from IMDb")
+
+Dictionary <- data.frame(Variables, Data_Type, Units, Representing)
+
+Dictionary
+```
+
+No missing values are in the data-set. However, some foreign characters appear in the Movie, Director, and lead actor columns. These foreign characters were corrupted when originally entered, so they needed to be converted into something more usable. The function "iconv()" was used to convert all characters from UTF-8 to ASCII / TRANSLIT. The TRANSLIT option is important because it converts foreign characters to phonetic ASCII counterparts, such as turning "ç" into "c". If no substitution exists, the character is deleted.
+
+```{r}
+# Convert to ASCII
+## I got this function from the internet
+NewMovieData$Movie <- iconv(
+  NewMovieData$Movie,
+  from = "UTF-8",
+  to = "ASCII//TRANSLIT",
+  sub = "" # deletes non-replaceable characters
+)
+
+NewMovieData$Director <- iconv(
+  NewMovieData$Director,
+  from = "UTF-8",
+  to = "ASCII//TRANSLIT",
+  sub = ""
+)
+
+NewMovieData$Actor.1 <- iconv(
+  NewMovieData$Actor.1,
+  from = "UTF-8",
+  to = "ASCII//TRANSLIT",
+  sub = ""
+)
+
+```
+
+During review of the data, some movies at the upper and lower extremes of running time were found to have incorrect values. These were manually corrected using case_when() based on information listed on IMDb.
+
+```{r}
+NewMovieData <- NewMovieData %>%
+  mutate(Running.time = case_when(
+    Movie == "Gods and Generals" ~ 219,
+    Movie == "Heaven's Gate" ~ 219,   # Not a typo, the same length as the previous movie
+    Movie == "Blood In Blood Out" ~ 180,
+    Movie == "Apocalypse Now" ~ 147,
+    Movie == "Cleopatra" ~ 320,       # Longer than whats in the data set, 5h 20m
+    Movie == "Arn: The Knight Templar" ~ 139,
+    Movie == "Gettysburg" ~ 254,
+    Movie == "Once Upon a Time in America" ~ 229,
+    Movie == "Flame and Citron" ~ 130,
+    Movie == "Evil Dead II" ~ 84,
+    Movie == "Marilyn Hotchkiss' Ballroom Dancing and Charm School" ~ 103,
+    Movie == "Wal-Mart: The High Cost of Low Price" ~ 98,
+    TRUE ~ Running.time
+  ))
+# Got all these numbers from IMDb
+```
+
+
+# Section 5: Exploratory Data Analysis
+
+
+```{r}
+NewMovieData %>%
+  semi_join(          # Joins the tables, learned how to use it from the internet
+    NewMovieData %>%
+    count(Director) %>%
+    filter(n > 10),   # This line filters by Director appearances
+    by = "Director"
+  ) %>%
+  ggplot(aes(x = Director)) +
+  geom_bar(color = "#9400D3", fill = "#280137") +
+  coord_flip() +        # Flips the coordinates for readability
+  labs(
+    x = "Director",
+    y = "Number of Movies Directed",
+    title = "Amount of Movies each Director with > 10 Movies Directed"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+
+```
+
+When filtering for directors with more than 10 movies directed, only a small number met that criteria. Given the long and expensive nature of directing, this is not surprising. Some widely known directors appear in this group, such as Steven Spielberg and Martin Scorsese. Akira Kurosawa does not appear, despite having directed more than 20 films, possibly because the data-set may lean toward English-language films.
+
+```{r}
+# Time to do the same for Lead Actor, this time increasing it to 15
+NewMovieData %>%
+  semi_join(          
+    NewMovieData %>%
+    count(Actor.1) %>%
+    filter(n > 15),
+    by = "Actor.1"
+  ) %>%
+  ggplot(aes(x = Actor.1)) +
+  geom_bar(color = "#9400D3", fill = "#280137") +
+  coord_flip() +
+  labs(
+    x = "Actor",
+    y = "Number of Lead roles in Major Films",
+    title = "Actors with > 15 Lead Roles"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+Many actors have more than 10 lead roles, so the threshold was raised to 15. This shows it is much easier to star in a lead role than it is to direct a movie. A notable outlier is Robert De Niro with almost 50 lead roles. De Niro is widely recognized and has starred in numerous major films. His rise in popularity after roles in "The Godfather II" and "Taxi Driver" helped inspire a wave of mob movies.
+
+```{r}
+# Genre, no need to filter
+NewMovieData %>%
+  ggplot(aes(x = Genre)) +
+  geom_bar(color = "#9400D3", fill = "#280137") +
+  coord_flip() +
+  labs(
+    x = "Genre",
+    y = "Number of Movies",
+    title = "Amount of Movies Per Genre"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+
+
+```
+
+An interesting pattern also appears in genre distribution. The data-set shows an overwhelming number of Action, Comedy, and Drama films. This could be because only one genre was allowed per movie in the data-set, and alphabetical ordering might have influenced labeling, especially given that many westerns prominently feature action elements. This is speculative, as the exact method of data collection is unknown.
+
+```{r}
+# Running time
+NewMovieData %>%
+  ggplot(aes(x = Running.time)) +
+  geom_histogram(binwidth = 8, color = "#9400D3", fill = "#280137") +
+  labs(
+    x = "Running Time (Minutes)",
+    y = "Number of Movies",
+    title = "Running Time vs. Movies"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+Longest Movie in the data-set is "Cleopatra", at 320 minutes long. Lowest is "Alpha and Omega 4" at 45 minutes. Center is at around 100 minutes with a low spread.
+
+```{r}
+# Budget
+NewMovieData %>%
+  ggplot(aes(x = Budget)) +
+  geom_histogram(binwidth = 5000000, color = "#9400D3", fill = "#280137") +   # bin width of 5 million because the budgets go up to 400 million
+  labs(
+    x = "Budget ($)",
+    y = "Number of Movies",
+    title = "Budget vs. Movies"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+
+```
+
+A large amount of movies with less than half of 100m in budget, two movies stick out with more than 300m in budget.
+
+```{r}
+NewMovieData %>%
+  filter(Budget > 250000000)
+```
+
+Notable that the budget & box office numbers in my data-set have not been adjusted for inflation. For example Cleopatra would have cost around 450 million adjusted for inflation, yet the cost without any adjustments is 40 million, which is shown in the data.
+
+``` {r}
+# Box office < 1 bilion
+NewMovieData %>%
+  filter(Box.Office < 1000000000) %>%   # Movies that made less than a billion
+  ggplot(aes(x = Box.Office)) +
+  geom_histogram(binwidth = 20000000, color = "#9400D3", fill = "#280137") +   # Changed the binwidth so it looks better
+  labs(
+    x = "Box Office ($)",
+    y = "Number of Movies",
+    title = "Movies vs. Box Office",
+    subtitle = "Box Office < $1,000,000"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+
+
+``` {r}
+# Box office > 500 million
+NewMovieData %>%
+  filter(Box.Office > 500000000) %>%   # Movies that made more than 500m
+  ggplot(aes(x = Box.Office)) +
+  geom_histogram(binwidth = 50000000, color = "#9400D3", fill = "#280137") +
+  labs(
+    x = "Box Office ($)",
+    y = "Number of Movies",
+    title = "Movies vs. Box Office",
+    subtitle = "Box Office > $500,000,000"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+All 3 graphs are very left skewed and the majority of films in this data-set are less than 10,000,000 in budget.
+
+```{r}
+# Release year
+NewMovieData %>%
+  ggplot(aes(x = Release.year)) +
+  geom_histogram(binwidth = 1, color = "#9400D3", fill = "#280137") +
+  labs(
+    x = "Release Year",
+    y = "Number of Movies",
+    title = "Movies vs. Release Year"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+Most movies in the data-set were released after approximately 1985, with a large spike after 1995. This may reflect increased popularity of the film medium or growth in production volume. The histogram is very left-skewed.
+
+``` {r}
+# IMDb score
+NewMovieData %>%
+  ggplot(aes(x = IMDb.score)) +
+  geom_histogram(binwidth = 0.2, color = "#9400D3", fill = "#280137") +
+  labs(
+    x = "IMDb score",
+    y = "Number of Movies",
+    title = "Number of Movies with Ratings"
+  ) +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+
+```
+
+IMDb scores show a heavy skew toward ratings above 5.0, with most scores between 6 and 6.5. This suggests that viewers tend to rate movies higher than expected for a theoretical bell-curve distribution centered at 5.0.
+
+```{r}
+NewMovieData %>%
+  filter(Genre != "Western" & Genre != "Romance") %>%  # Removes Western and Romance Movies
+  mutate (
+    MillionDollarBudget = Budget / 1000000,
+    MillionDollarBoxOffice = Box.Office / 1000000
+  ) %>%
+  ggplot(mapping = aes(x = MillionDollarBudget, y = MillionDollarBoxOffice, color = Genre)) +
+  geom_point() +
+  facet_wrap(~ Genre) +
+  geom_smooth(method = "lm", col = "white") +  
+  labs(
+    x = "Budget (in millions $)",
+    y = "Box Office (in millions $)",
+    title = "Genres and their Budget vs. Box Office",
+    subtitle = "Excluding Romance and Western"
+  ) +
+  theme(
+    legend.position = "none",
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+```
+
+Western and Romance movies were removed from one analysis to produce a clearer graph. Mystery movies have the highest slope, while biographies have the lowest. This indicates that per dollar of budget, Mystery films earn the most on average. One notable outlier appears at the top of the Action genre.
+
+```{r}
+NewMovieData %>%
+
+  ggplot(mapping = aes(x = Genre, y = IMDb.score, color = Genre)) +
+  geom_boxplot(fill = "#280137") +
+  coord_flip() +
+  theme(
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  ) +
+  labs(
+    y = "IMDb Score",
+    x = "Genre",
+    title = "Genres and IMDb score"
+  )
+```
+
+Another graph reveals that many Action movies appear as outliers below a rating of 4.0. Documentary, Mystery, and Western movies tend to receive the highest ratings on average, while Adventure movies have the greatest standard deviation. Horror movies have the lowest standard deviation, which aligns with the observation that horror films often receive either very high or very low ratings. Comedy films show several low-rating outliers far outside the lower fence.
+
+```{r}
+# Lets look at the box plots of Directors with > 10 movies
+NewMovieData %>%
+  semi_join(          
+    NewMovieData %>%
+    count(Director) %>%
+    filter(n > 10),
+    by = "Director"
+  ) %>%
+  ggplot(aes(x = Director, y = IMDb.score, color = Director)) +
+  geom_boxplot(fill = "#280137") +
+  coord_flip() +
+  labs(
+    y = "IMDb Score",
+    x = "Directors with more than 10 movies",
+    title = "Directors and their IMDb Scores"
+  ) +  
+  theme(
+    legend.position = "none",   # Removes the legend
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+  
+```
+
+A significant amount of variation is present in another graph. Robert Rodrigues has the lowest lower fence of 3, which is not considered an outlier. Francis Ford Coppola has the highest, supported by his direction of "The Godfather" and "The Godfather Part II."
+
+```{r}
+# First I need to get Decades
+NewMovieData %>%
+  mutate(
+    Decade = as.factor(floor(Release.year / 10) * 10)
+  ) %>%
+  ggplot(aes(x = Decade, fill = Genre)) +
+  geom_bar() +
+  labs(
+    x = "Decade",
+    y = "Movies",
+    title = "Genre Popularity by Decade"
+  )+  
+  theme(
+    legend.background = element_rect(fill = "#A9A9A9", color = "black"),
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+  
+```
+
+```{r}
+NewMovieData %>%
+  mutate(
+    Decade = as.factor(floor(Release.year / 10) * 10)
+  ) %>%
+  filter(Release.year <= 1969) %>%
+  ggplot(aes(x = Decade, fill = Genre)) +
+  geom_bar() +
+  labs(
+    x = "Decade",
+    y = "Movies",
+    title = "Genre Popularity by Decade before 1970"
+  ) +  
+  theme(
+    legend.background = element_rect(fill = "#A9A9A9", color = "black"),
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+  
+```
+
+The percentage of action movies increased year on year and the drama genre was really popular in the 50s & 60s, but not so much today. The percentage of comedy movies has gone up dramatically.
+
+```{r}
+NewMovieData %>%
+  mutate(LostMoney = (Budget > Box.Office)) %>%
+  group_by(Genre) %>%
+  summarize(
+    TotalMovies = n(),
+    UnprofitableMovies = sum(LostMoney),
+    PerUnprof = UnprofitableMovies / TotalMovies
+  ) %>%
+  ggplot(aes(x = PerUnprof, y = Genre, color = Genre)) +
+  geom_col(fill = "#280137") +
+  scale_x_continuous(
+    labels = scales::label_percent(),
+    limits = c(0, 0.4)
+  ) +
+  labs(
+    x = "Percentage Of Movies that Lost Money",
+    y = "Movies",
+    title = "Which Movie Genres are the Riskiest?"
+  ) +  
+  theme(
+    legend.background = element_rect(fill = "#A9A9A9", color = "black"),
+    panel.background = element_rect(fill = "black"),
+    plot.background = element_rect(fill = "#A9A9A9"),
+    panel.grid.major = element_line(color = "#A9A9A9"),
+    panel.grid.minor = element_line(color = "#A9A9A9")
+  )
+  
+  
+```
+
+This shows the riskiest movies are Dramas followed by biographies. Horror movies appear to be the least risky, and westerns appear to be the safest, though the sample size is too small to confirm this.
+
+
+# Section 6: Results
+Data-cleaning techniques were applied to fix foreign characters and incorrect running times. After cleaning, the information was transformed into histograms, bar charts, box plots, dot plots, and tables. These techniques were chosen due to the mixture of categorical and numerical variables. Histograms helped highlight distributions, while bar charts revealed the frequency of genres and directors.
+
+The analysis showed that budget, box office, and run time are all very right-skewed—most movies are relatively small-scale, with a few giant productions standing far above the rest. Several extremely high-budget films stood out, like "John Carter", "Spider-Man 3", and "Pirates of the Caribbean: At World’s End." Genre trends showed that drama dominated much of earlier film history, but action and comedy have become much more common in recent decades. Release years are clustered heavily after the 1990s, which can be caused by the growth of the movie industry. Horror movies showed to be the least risky in terms of % of movies that lost money, and Drama movies are the most risky.
+
+# Section 7: Conclusion
+
+Overall, the project shows that the movie industry has changed a lot over time, especially in terms of how many films get made and what genres are most popular. Budgets and box office numbers varied quite a bit, but the vast majority of films were on the lower end of spending/earnings. While drama used to be the dominant genre, action and comedy have taken a much larger share in more recent years.
+
+The data-set does include some limitations. Budget and box office figures are not adjusted for inflation, making older films appear less expensive than they actually were. Some running-time values were incorrect and required manual correction. The data-set does not include marketing costs or streaming revenue, both of which play major roles in the modern film landscape. Future work could include adding inflation-adjusted values, incorporating additional variables, or building predictive models to estimate movie success.
+
+# Section 8: References
+
+[Kaggle Movie Dataset](https://www.kaggle.com/datasets/delfinaoliva/movies)
+
+[IMDb Website](https://www.imdb.com)
